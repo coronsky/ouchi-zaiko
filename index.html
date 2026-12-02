@@ -82,6 +82,8 @@ input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);bo
 .crop{position:fixed;inset:0;background:#000e;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 .crop.open{display:flex}.ctop{color:#fff;font-size:15px;text-align:center}
 #cv{touch-action:none;border-radius:8px;display:block}
+.nrow{display:grid;grid-template-columns:1fr 52px;gap:8px}.mic{font-size:20px;padding:0}.mic.on{background:var(--low);color:#fff;border-color:var(--low)}
+.srch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.srch a{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);font-size:14px;text-align:center}
 #toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -193,7 +195,9 @@ function edit(id){
     <button class="btn" id="b-url">🔗 画像アドレスを貼る</button>
     <label class="btn">✂ スクショを切り抜く<input type="file" accept="image/*" id="f2" hidden></label></div></div>
   <div id="urlbox" hidden><label for="e-u">画像アドレス（通販サイトの商品写真を長押し →「画像アドレスをコピー」）</label><div class="two" style="grid-template-columns:1fr auto"><input id="e-u" inputmode="url" placeholder="https://..." value="${esc(url(i.photoUrl))}"><button class="btn" id="b-use">使う</button></div></div>
-  <label for="e-n">商品名</label><input id="e-n" value="${esc(i.name)}" placeholder="例：食器用洗剤 詰め替え">
+  <label for="e-n">商品名</label><div class="nrow"><input id="e-n" value="${esc(i.name)}" placeholder="例：食器用洗剤 詰め替え"><button class="btn mic" id="b-mic" aria-label="音声で入力">🎤</button></div>
+  <div class="srch"><a class="btn" id="s-r" target="_blank" rel="noopener">🔎 楽天で探す</a><a class="btn" id="s-g" target="_blank" rel="noopener">🔎 Google画像で探す</a></div>
+  <div class="note" style="margin-top:6px">写真を長押し →「画像アドレスをコピー」→ 戻って「🔗 画像アドレスを貼る」に貼り付け</div>
   <label for="e-c">カテゴリー</label><select id="e-c">${S.cats.map(c=>`<option value="${c.id}" ${c.id===i.cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
   <div class="two"><div><label for="e-q">今の数</label><input id="e-q" type="number" min="0" inputmode="numeric" value="${i.qty}"></div><div><label for="e-m">この数以下で買う</label><input id="e-m" type="number" min="0" inputmode="numeric" value="${i.min}"></div></div>
   <div class="two"><div><label for="e-b">1回に買う数</label><input id="e-b" type="number" min="1" inputmode="numeric" value="${i.buy}"></div><div><label for="e-s">お店</label><input id="e-s" list="shops" value="${esc(i.shop)}" placeholder="例：ドラッグストア"><datalist id="shops">${shops.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div></div>
@@ -206,6 +210,15 @@ function edit(id){
   $('b-url').onclick=()=>{$('urlbox').hidden=!$('urlbox').hidden;if(!$('urlbox').hidden)$('e-u').focus()};
   $('b-use').onclick=()=>{const u=url($('e-u').value.trim());if(!u){toast('https:// で始まるアドレスを貼ってください');return}
     const t=new Image();t.referrerPolicy='no-referrer';t.onload=()=>{i.photoUrl=u;i.photo='';$('pv').innerHTML=pic(i);toast('表示できました')};t.onerror=()=>toast('この画像は表示できませんでした。✂ 切り抜きを使ってください');t.src=u};
+  const links=()=>{const q=encodeURIComponent($('e-n').value.trim());$('s-r').href=q?`https://search.rakuten.co.jp/search/mall/${q}/`:'#';$('s-g').href=q?`https://www.google.com/search?tbm=isch&q=${q}`:'#'};
+  links();$('e-n').oninput=links;
+  ['s-r','s-g'].forEach(k=>$(k).onclick=e=>{if(!$('e-n').value.trim()){e.preventDefault();toast('先に商品名を入れてください');return}$('urlbox').hidden=false});
+  $('b-mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('このブラウザでは使えません。キーボードのマイクを使ってください');return}
+    const b=$('b-mic');if(b._r){b._r.stop();return}
+    try{const r=new SR();r.lang='ja-JP';r.interimResults=false;r.maxAlternatives=1;b._r=r;b.classList.add('on');toast('お話しください');
+      r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('e-n').value=t;links()}};
+      r.onerror=e=>toast(e.error==='not-allowed'?'マイクの使用が許可されていません':'聞き取れませんでした');
+      r.onend=()=>{b._r=null;b.classList.remove('on')};r.start()}catch(er){b._r=null;b.classList.remove('on');toast('音声入力を開始できませんでした')}};
   $('e-x').onclick=close;
   if(o)$('e-del').onclick=async()=>{if(await ask(`「${o.name}」を削除しますか？`,'削除する')){S.items=S.items.filter(x=>x.id!==id);cart.delete(id);save();render()}};
   $('e-ok').onclick=()=>{
