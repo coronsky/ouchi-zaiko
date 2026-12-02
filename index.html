@@ -78,6 +78,10 @@ input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);bo
 .cat{display:grid;grid-template-columns:1fr 44px 44px 44px;gap:6px;margin-top:6px}
 .cat button{border:1px solid var(--line);border-radius:10px;min-height:46px}
 .note{font-size:13px;color:var(--sub)}
+.pbtns{display:grid;gap:6px;flex:1}.pbtns .btn{display:flex;align-items:center;justify-content:center;margin:0;color:var(--ink);font-size:14px;cursor:pointer}
+.crop{position:fixed;inset:0;background:#000e;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+.crop.open{display:flex}.ctop{color:#fff;font-size:15px;text-align:center}
+#cv{touch-action:none;border-radius:8px;display:block}
 #toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -96,6 +100,7 @@ input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);bo
   <button data-view="set"><b>⚙</b>設定</button>
 </nav>
 <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
+<div class="crop" id="crop"><div class="ctop">商品の部分を指でなぞって四角く囲んでください<br><small>囲まずに「切り抜く」を押すと画像全体を使います</small></div><canvas id="cv"></canvas><div class="row" style="width:100%;max-width:560px;margin:0"><button class="btn" id="c-x" style="background:#fff;color:#15181e">やめる</button><button class="btn" id="c-r" style="background:#fff;color:#15181e">やり直す</button><button class="big" id="c-ok">切り抜く</button></div></div>
 <div id="toast"></div>
 <script>
 {
@@ -124,7 +129,10 @@ const low=i=>i.qty<=i.min;
 const need=i=>low(i)||i.want;
 const catName=id=>(S.cats.find(c=>c.id===id)||{}).name||'未分類';
 const inTab=i=>tab==='all'||i.cat===tab;
-const pic=i=>img(i.photo)?`<img src="${img(i.photo)}" alt="">`:`<div class="noimg">${esc((i.name||'？').slice(0,1))}</div>`;
+const url=s=>typeof s==='string'&&/^https?:\/\/[^\s"'<>\\]+$/.test(s)?s:'';
+const ini=i=>esc((i.name||'？').slice(0,1));
+const pic=i=>img(i.photo)?`<img src="${img(i.photo)}" alt="">`:url(i.photoUrl)?`<img src="${esc(url(i.photoUrl))}" alt="" referrerpolicy="no-referrer" data-fb="${ini(i)}">`:`<div class="noimg">${ini(i)}</div>`;
+document.addEventListener('error',e=>{const t=e.target;if(t.tagName==='IMG'&&t.dataset.fb!=null){const d=document.createElement('div');d.className='noimg';d.textContent=t.dataset.fb;t.replaceWith(d)}},true);
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
 
 function render(){
@@ -177,10 +185,14 @@ $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')close()});
 
 function edit(id){
   const o=S.items.find(i=>i.id===id);
-  const i=o?{...o}:{id:uid(),name:'',cat:tab!=='all'?tab:(S.cats[0]||{}).id||'',qty:1,min:1,buy:1,shop:'',note:'',alt:'',photo:'',want:false};
+  const i=o?{...o}:{id:uid(),name:'',cat:tab!=='all'?tab:(S.cats[0]||{}).id||'',qty:1,min:1,buy:1,shop:'',note:'',alt:'',photo:'',photoUrl:'',want:false};
   const shops=[...new Set(S.items.map(x=>x.shop).filter(Boolean))];
   $('panel').innerHTML=`<h3>${o?'商品を編集':'商品を追加'}</h3>
-  <div class="photo"><div class="ph" id="pv">${pic(i)}</div><div><label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">📷 写真を撮る・選ぶ<input type="file" accept="image/*" id="f" hidden></label><div class="note" style="margin-top:6px">パッケージの正面を撮るとお店で見つけやすくなります</div></div></div>
+  <div class="photo"><div class="ph" id="pv">${pic(i)}</div><div class="pbtns">
+    <label class="btn">📷 写真を撮る・選ぶ<input type="file" accept="image/*" id="f" hidden></label>
+    <button class="btn" id="b-url">🔗 画像アドレスを貼る</button>
+    <label class="btn">✂ スクショを切り抜く<input type="file" accept="image/*" id="f2" hidden></label></div></div>
+  <div id="urlbox" hidden><label for="e-u">画像アドレス（通販サイトの商品写真を長押し →「画像アドレスをコピー」）</label><div class="two" style="grid-template-columns:1fr auto"><input id="e-u" inputmode="url" placeholder="https://..." value="${esc(url(i.photoUrl))}"><button class="btn" id="b-use">使う</button></div></div>
   <label for="e-n">商品名</label><input id="e-n" value="${esc(i.name)}" placeholder="例：食器用洗剤 詰め替え">
   <label for="e-c">カテゴリー</label><select id="e-c">${S.cats.map(c=>`<option value="${c.id}" ${c.id===i.cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
   <div class="two"><div><label for="e-q">今の数</label><input id="e-q" type="number" min="0" inputmode="numeric" value="${i.qty}"></div><div><label for="e-m">この数以下で買う</label><input id="e-m" type="number" min="0" inputmode="numeric" value="${i.min}"></div></div>
@@ -189,7 +201,11 @@ function edit(id){
   <label for="e-a">なかったときの代わり</label><input id="e-a" value="${esc(i.alt)}" placeholder="例：同じシリーズの無香料">
   <div class="row">${o?'<button class="btn del" id="e-del">削除</button>':''}<button class="btn" id="e-x">やめる</button><button class="big" id="e-ok">保存</button></div>`;
   $('sheet').classList.add('open');
-  $('f').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{i.photo=await shrink(file);$('pv').innerHTML=pic(i)}catch(er){toast('写真を読み込めませんでした')}};
+  $('f').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{i.photo=await shrink(file);i.photoUrl='';$('pv').innerHTML=pic(i)}catch(er){toast('写真を読み込めませんでした')}};
+  $('f2').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const d=await crop(file);if(d){i.photo=d;i.photoUrl='';$('pv').innerHTML=pic(i)}}catch(er){toast('画像を読み込めませんでした')}};
+  $('b-url').onclick=()=>{$('urlbox').hidden=!$('urlbox').hidden;if(!$('urlbox').hidden)$('e-u').focus()};
+  $('b-use').onclick=()=>{const u=url($('e-u').value.trim());if(!u){toast('https:// で始まるアドレスを貼ってください');return}
+    const t=new Image();t.referrerPolicy='no-referrer';t.onload=()=>{i.photoUrl=u;i.photo='';$('pv').innerHTML=pic(i);toast('表示できました')};t.onerror=()=>toast('この画像は表示できませんでした。✂ 切り抜きを使ってください');t.src=u};
   $('e-x').onclick=close;
   if(o)$('e-del').onclick=async()=>{if(await ask(`「${o.name}」を削除しますか？`,'削除する')){S.items=S.items.filter(x=>x.id!==id);cart.delete(id);save();render()}};
   $('e-ok').onclick=()=>{
@@ -200,6 +216,22 @@ function edit(id){
     save();close();render();toast('保存しました');
   };
 }
+function crop(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{
+  const ov=$('crop'),cv=$('cv'),x=cv.getContext('2d');ov.classList.add('open');
+  const sc=Math.min((ov.clientWidth-32)/im.width,(ov.clientHeight-170)/im.height,1);
+  const W=Math.round(im.width*sc),H=Math.round(im.height*sc);cv.width=W;cv.height=H;
+  let sel=null,st=null;
+  const draw=()=>{x.drawImage(im,0,0,W,H);if(sel&&sel.w>2){x.fillStyle='#000a';x.beginPath();x.rect(0,0,W,H);x.rect(sel.x,sel.y,sel.w,sel.h);x.fill('evenodd');x.strokeStyle='#fff';x.lineWidth=2;x.strokeRect(sel.x,sel.y,sel.w,sel.h)}};
+  const pt=e=>{const b=cv.getBoundingClientRect();return{x:Math.max(0,Math.min(W,(e.clientX-b.left)*W/b.width)),y:Math.max(0,Math.min(H,(e.clientY-b.top)*H/b.height))}};
+  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);st=pt(e);sel={x:st.x,y:st.y,w:0,h:0};draw()};
+  cv.onpointermove=e=>{if(!st)return;const p=pt(e);sel={x:Math.min(st.x,p.x),y:Math.min(st.y,p.y),w:Math.abs(p.x-st.x),h:Math.abs(p.y-st.y)};draw()};
+  cv.onpointerup=cv.onpointercancel=()=>{st=null};
+  const end=v=>{ov.classList.remove('open');cv.onpointerdown=cv.onpointermove=null;res(v)};
+  $('c-x').onclick=()=>end(null);$('c-r').onclick=()=>{sel=null;draw()};
+  $('c-ok').onclick=()=>{const s=sel&&sel.w>10&&sel.h>10?sel:{x:0,y:0,w:W,h:H};const sx=s.x/sc,sy=s.y/sc,sw=s.w/sc,sh=s.h/sc;
+    const k=Math.min(1,480/Math.max(sw,sh)),o=document.createElement('canvas');o.width=Math.round(sw*k);o.height=Math.round(sh*k);
+    o.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,o.width,o.height);end(o.toDataURL('image/jpeg',.72))};
+  draw()};im.src=r.result};r.readAsDataURL(file)})}
 function shrink(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const sc=Math.min(1,480/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.72))};im.src=r.result};r.readAsDataURL(file)})}
 
 document.addEventListener('click',async e=>{
